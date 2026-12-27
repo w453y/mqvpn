@@ -35,6 +35,9 @@ typedef struct {
     long deficit;
     int active; /* on the round-robin list */
     int next;   /* next active bucket, -1 at the end */
+    /* mqvpn_dgram_fq_unresponsive */
+    uint64_t seen_us, window_us;
+    unsigned window_packets, window_drops, lossy_windows;
 } fq_bucket_t;
 
 struct mqvpn_dgram_fq_s {
@@ -166,7 +169,39 @@ drop_head(mqvpn_dgram_fq_t *q, int i)
     if (p) {
         free(p);
         q->dropped++;
+        q->buckets[i].window_drops++;
     }
+}
+
+int
+mqvpn_dgram_fq_flow_waiting(const mqvpn_dgram_fq_t *q, uint32_t flow_key)
+{
+    return q && q->buckets[flow_key % DGRAM_FQ_BUCKETS].head;
+}
+
+#define DGRAM_FQ_LOSS_WINDOW_US 200000
+#define DGRAM_FQ_LOSS_WINDOWS   5
+#define DGRAM_FQ_LOSS_PAUSE_US  2000000
+
+int
+mqvpn_dgram_fq_unresponsive(mqvpn_dgram_fq_t *q, uint32_t flow_key, uint64_t now_us)
+{
+    if (!q) return 0;
+    fq_bucket_t *b = &q->buckets[flow_key % DGRAM_FQ_BUCKETS];
+    if (now_us > b->seen_us + DGRAM_FQ_LOSS_PAUSE_US) {
+        b->window_us = now_us;
+        b->window_packets = b->window_drops = b->lossy_windows = 0;
+    }
+    b->seen_us = now_us;
+    b->window_packets++;
+    if (b->lossy_windows < DGRAM_FQ_LOSS_WINDOWS &&
+        now_us > b->window_us + DGRAM_FQ_LOSS_WINDOW_US) {
+        b->lossy_windows =
+            b->window_drops * 20 > b->window_packets ? b->lossy_windows + 1 : 0;
+        b->window_us = now_us;
+        b->window_packets = b->window_drops = 0;
+    }
+    return b->lossy_windows >= DGRAM_FQ_LOSS_WINDOWS;
 }
 
 int
@@ -223,6 +258,8 @@ mqvpn_dgram_fq_drain(mqvpn_dgram_fq_t *q, uint64_t now_us, mqvpn_dgram_fq_send_f
                      void *ctx)
 {
     size_t sent = 0;
+    /* flows send could not take, off the round robin until the end */
+    int held_head = -1, held_tail = -1;
     /* A send can make xquic call dgram_write_notify, which drains again while
      * this call still holds the head packet: the outer loop goes on anyway. */
     if (!q || !send || q->draining) return 0;
@@ -258,6 +295,16 @@ mqvpn_dgram_fq_drain(mqvpn_dgram_fq_t *q, uint64_t now_us, mqvpn_dgram_fq_send_f
             return sent + (rc == 0);
         }
         if (rc == MQVPN_DGRAM_FQ_AGAIN) break;
+        if (rc == MQVPN_DGRAM_FQ_FLOW_AGAIN) {
+            rr_pop(q);
+            b->active = 1;
+            if (held_tail < 0)
+                held_head = i;
+            else
+                q->buckets[held_tail].next = i;
+            held_tail = i;
+            continue;
+        }
         fq_pkt_t *p = bucket_pop(q, b);
         b->deficit -= (long)p->len;
         if (rc == 0) {
@@ -266,6 +313,12 @@ mqvpn_dgram_fq_drain(mqvpn_dgram_fq_t *q, uint64_t now_us, mqvpn_dgram_fq_send_f
             q->dropped++;
         }
         free(p);
+    }
+    if (held_head >= 0) {
+        /* their turn comes first next time */
+        q->buckets[held_tail].next = q->rr_head;
+        q->rr_head = held_head;
+        if (q->rr_tail < 0) q->rr_tail = held_tail;
     }
     q->draining = 0;
     return sent;

@@ -34,6 +34,7 @@ class SchedulerStatusTest {
     fun `no request shows the server scheduler`() {
         assertEquals("Server scheduler: minrtt", serverSchedulerLine(info(Scheduler.MIN_RTT, null)))
         assertEquals("Server scheduler: wlb_udp_pin", serverSchedulerLine(info(Scheduler.WLB_UDP_PIN, null)))
+        assertEquals("Server scheduler: flow", serverSchedulerLine(info(Scheduler.FLOW, null)))
     }
 
     @Test

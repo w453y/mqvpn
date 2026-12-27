@@ -82,6 +82,36 @@ safer.
 In short: try `wlb_udp_pin` if you observe degraded UDP throughput under
 `wlb`. Otherwise leave it on `wlb`.
 
+### Flow (`flow`)
+
+Keeps each inner flow, TCP or UDP, on a home path, and picks that path by what
+it can carry.
+
+```bash
+--scheduler flow
+```
+
+**Use this when** your paths differ a lot in latency or speed, for example fibre
+with LTE or a satellite link. There, plain `wlb` can slow one connection down to
+well below what the best path alone would give it.
+
+- A connection that sends little uses the quickest path.
+- A single busy connection uses its home path, plus other paths of similar
+  latency when they help.
+- Several busy connections each keep to one path. When a path is full, a
+  connection moves to one with more room.
+- UDP traffic that keeps sending in spite of losses is spread over all paths.
+
+One connection gets about the speed of the best path, not the sum. To add up all
+paths for a single TCP connection, use [TCP boost](./hybrid-mode) as well.
+
+To know what an idle path can carry, `flow` sends a short burst of about 45 KB on
+it: once when the path comes up, and later at most every 30 seconds after the
+first few, while a connection lacks bandwidth.
+
+The setting covers what this side sends. Set it on the server as well, or use
+`--request-server-scheduler`, for downloads.
+
 ### MinRTT (Minimum Round-Trip Time)
 
 MinRTT sends each packet on the path with the lowest current RTT. It is simpler but may not utilize available bandwidth as efficiently.
@@ -164,6 +194,7 @@ throughput vs WLB across loss rates 1%–10%.
 |----------|-------------|
 | General use, bandwidth aggregation | **WLB + [TCP boost](./hybrid-mode)** |
 | Inner UDP needing single-path delivery | **`wlb_udp_pin`** |
+| Paths with very different latency or speed | **`flow`** |
 | Latency-sensitive applications | MinRTT (trades off bandwidth aggregation; for live streams, consider [redundant mode](#redundant-mode)) |
 | Combinations of poor-quality links | MinRTT + [TCP boost](./hybrid-mode) (consider adding Reinjection or the reorder buffer as needed) |
 | Metered or slow backup, used only when the primary fails | `failover` |

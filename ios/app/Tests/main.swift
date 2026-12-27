@@ -355,7 +355,8 @@ let pathMirror: [(CorePathStatus, mqvpn_path_status_t)] = [
 for (s, c) in pathMirror { check(Int(s.rawValue) == Int(c.rawValue), "CorePathStatus.\(s)") }
 let schedMirror: [(Scheduler, mqvpn_scheduler_t)] = [
     (.minrtt, MQVPN_SCHED_MINRTT), (.wlb, MQVPN_SCHED_WLB), (.backupFec, MQVPN_SCHED_BACKUP_FEC),
-    (.wlbUdpPin, MQVPN_SCHED_WLB_UDP_PIN),
+    (.wlbUdpPin, MQVPN_SCHED_WLB_UDP_PIN), (.failover, MQVPN_SCHED_FAILOVER),
+    (.flow, MQVPN_SCHED_FLOW),
 ]
 for (s, c) in schedMirror { check(Int(s.rawValue) == Int(c.rawValue), "Scheduler.\(s)") }
 check(SplitSettings.maxRedundantPorts == Int(MQVPN_REDUNDANT_MAX_PORTS), "maxRedundantPorts")

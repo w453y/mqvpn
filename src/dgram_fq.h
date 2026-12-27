@@ -63,6 +63,14 @@ size_t mqvpn_dgram_fq_packets(const mqvpn_dgram_fq_t *q);
  * failed). */
 uint64_t mqvpn_dgram_fq_dropped(const mqvpn_dgram_fq_t *q);
 
+/* Count a packet of flow_key that is about to be sent or queued. Returns 1 when
+ * the flow does not slow down for loss: over 5% of its packets were dropped here
+ * in each of the last five 200 ms windows. That lasts until it pauses for 2 s. */
+int mqvpn_dgram_fq_unresponsive(mqvpn_dgram_fq_t *q, uint32_t flow_key, uint64_t now_us);
+
+/* Does flow_key have packets queued? */
+int mqvpn_dgram_fq_flow_waiting(const mqvpn_dgram_fq_t *q, uint32_t flow_key);
+
 /* Copy one framed packet, queued at now_us, into the FIFO of flow_key.
  * flow_hash is kept with the packet and passed back on send (the hint xquic
  * schedules by, which can be the same for many flows), as is stamp_off: where
@@ -77,9 +85,11 @@ int mqvpn_dgram_fq_enqueue(mqvpn_dgram_fq_t *q, uint64_t now_us, uint32_t flow_k
 /* Send one framed packet. The frame is the queue's copy: send may rewrite it,
  * and after MQVPN_DGRAM_FQ_AGAIN gets it as it left it. Return 0 when it was
  * taken, MQVPN_DGRAM_FQ_AGAIN when xquic cannot take it now (it stays queued
- * and draining stops), any other value when it failed for good (it is
- * dropped). */
+ * and draining stops), MQVPN_DGRAM_FQ_FLOW_AGAIN when it cannot take this flow
+ * now (the drain goes on with the other flows), any other value when it failed
+ * for good (it is dropped). */
 #define MQVPN_DGRAM_FQ_AGAIN 1
+#define MQVPN_DGRAM_FQ_FLOW_AGAIN 2
 typedef int (*mqvpn_dgram_fq_send_fn)(void *ctx, uint32_t flow_hash, size_t stamp_off,
                                       uint8_t *frame, size_t len);
 

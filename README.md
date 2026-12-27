@@ -466,6 +466,7 @@ sudo mqvpn --config /etc/mqvpn/client.conf
 | `minrtt`        | min RTT    | min RTT    | latency-first                                   |
 | `wlb` (default) | flow pin   | unpinned   | general use; UDP packets distributed per-packet |
 | `wlb_udp_pin`   | flow pin   | flow pin   | each UDP connection kept on a single path       |
+| `flow`          | home path  | home path  | paths whose RTT or speed differs a lot          |
 | `failover`      | primary    | primary    | backup paths idle until the primary fails       |
 | `backup_fec`    | redundant  | redundant  | resilience-first (requires XQC_ENABLE_FEC)      |
 
@@ -484,6 +485,14 @@ short-flow UDP churn (e.g. high-rate DNS, mDNS bursts) may evict longer-lived
 inner flows under probe-region pressure. `wlb_udp_pin` is intended for tunnels
 carrying a small-to-moderate set of long-lived inner UDP flows; high-churn UDP
 profiles are better served by `wlb`.
+
+**Choosing `flow`:** it keeps every TCP and UDP flow on the path that suits it,
+measures what an idle path can carry, and moves a flow when its path is full and
+another one has more to give. Try it when the paths differ a lot, for example
+fibre with LTE or a satellite link. One flow then runs at about the speed of the
+best path; several flows, or [TCP boost](#tcp-boost), use all of them. It probes
+idle paths with about 45 KB at a time. The setting covers one direction: set it on
+the server too, or use `--request-server-scheduler`.
 
 ## Reorder buffer (datagram lane)
 
@@ -918,7 +927,7 @@ mqvpn [--config PATH] --mode client|server [options]
   --listen BIND:PORT     Listen address (server, default: 0.0.0.0:443)
   --subnet CIDR          Client IPv4 pool (server)
   --subnet6 CIDR         Client IPv6 pool (server)
-  --scheduler minrtt|wlb|wlb_udp_pin|failover|backup_fec
+  --scheduler minrtt|wlb|wlb_udp_pin|flow|failover|backup_fec
                          Multipath scheduler (default: wlb)
   --cc bbr2|bbr|cubic|none
                          Congestion control algorithm (default: bbr2)

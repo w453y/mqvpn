@@ -112,6 +112,9 @@ data class MqvpnConfig(
 
         /** One path carries the traffic; networks marked as backups (cellular by default) are used only while no other path works. */
         FAILOVER(4),
+
+        /** Each connection keeps to a home path, chosen by what the path can carry. */
+        FLOW(5),
     }
 
     @Serializable

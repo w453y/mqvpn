@@ -71,6 +71,7 @@ class MqvpnConfigTest {
         assertEquals(2, MqvpnConfig.Scheduler.BACKUP_FEC.native)
         assertEquals(3, MqvpnConfig.Scheduler.WLB_UDP_PIN.native)
         assertEquals(4, MqvpnConfig.Scheduler.FAILOVER.native)
+        assertEquals(5, MqvpnConfig.Scheduler.FLOW.native)
     }
 
     @Test

@@ -280,6 +280,116 @@ test_key_not_hint(void)
     mqvpn_dgram_fq_free(q);
 }
 
+/* Takes no packet of the flows in `held`. */
+typedef struct {
+    sink_t s;
+    unsigned held;
+    int tries;
+} flow_sink_t;
+
+static int
+flow_sink_send(void *ctx, uint32_t flow_hash, size_t stamp_off, uint8_t *frame,
+               size_t len)
+{
+    flow_sink_t *f = ctx;
+    f->tries++;
+    if (f->held & (1u << frame[0])) return MQVPN_DGRAM_FQ_FLOW_AGAIN;
+    return sink_send(&f->s, flow_hash, stamp_off, frame, len);
+}
+
+/* A flow that cannot be sent now does not hold up the others, is tried once
+ * per drain, keeps its order, and gets its turn when it can go. */
+static void
+test_flow_again(void)
+{
+    mqvpn_dgram_fq_t *q = mqvpn_dgram_fq_new(100 * PKT, 0, PKT);
+    flow_sink_t f = {.held = 1u << 1 | 1u << 3};
+    sink_init(&f.s);
+    assert(!mqvpn_dgram_fq_flow_waiting(q, 1) && !mqvpn_dgram_fq_flow_waiting(NULL, 1));
+    for (int i = 0; i < 3; i++)
+        for (int fl = 1; fl <= 3; fl++)
+            put(q, (uint8_t)fl, (uint8_t)i);
+
+    assert(mqvpn_dgram_fq_drain(q, 0, flow_sink_send, &f) == 3);
+    assert(f.tries == 5);
+    for (int i = 0; i < 3; i++)
+        assert(f.s.flow[i] == 2 && f.s.seq[i] == i);
+    assert(mqvpn_dgram_fq_flow_waiting(q, 1) && mqvpn_dgram_fq_flow_waiting(q, 3));
+    assert(!mqvpn_dgram_fq_flow_waiting(q, 2));
+
+    /* all held: nothing sent, nothing lost */
+    assert(mqvpn_dgram_fq_drain(q, 0, flow_sink_send, &f) == 0);
+    assert(mqvpn_dgram_fq_packets(q) == 6 && mqvpn_dgram_fq_dropped(q) == 0);
+
+    put(q, 4, 0);
+    f.held = 0;
+    assert(mqvpn_dgram_fq_drain(q, 0, flow_sink_send, &f) == 7);
+    assert(f.s.flow[3] == 1 && f.s.flow[4] == 3); /* before the newcomer */
+    int next[5] = {0, 0, 0, 0, 0};
+    for (int i = 3; i < 10; i++)
+        assert(f.s.seq[i] == next[f.s.flow[i]]++);
+    assert(mqvpn_dgram_fq_empty(q));
+
+    /* AGAIN with a flow held: both stay queued */
+    put(q, 1, 0);
+    put(q, 2, 0);
+    f.held = 1u << 1;
+    f.s.budget = f.s.n;
+    assert(mqvpn_dgram_fq_drain(q, 0, flow_sink_send, &f) == 0);
+    f.held = 0;
+    f.s.budget = -1;
+    assert(mqvpn_dgram_fq_drain(q, 0, flow_sink_send, &f) == 2);
+    mqvpn_dgram_fq_free(q);
+}
+
+/* 200 packets of a flow over 200 ms, `drops` of them dropped by the queue.
+ * Returns the answer for the last one. */
+static int
+loss_window(mqvpn_dgram_fq_t *q, uint8_t flow, int drops, uint64_t *now)
+{
+    int r = 0;
+    for (int i = 0; i < 200; i++) {
+        *now += 1005;
+        r = mqvpn_dgram_fq_unresponsive(q, flow, *now);
+        /* a queue of one packet: each further one drops the one before */
+        if (i <= drops) put(q, flow, (uint8_t)i);
+    }
+    sink_t s;
+    sink_init(&s);
+    mqvpn_dgram_fq_drain(q, 0, sink_send, &s);
+    return r;
+}
+
+/* Only a flow that keeps losing packets counts as unresponsive, not one that
+ * slows down after a loss, and not for longer than it sends. */
+static void
+test_unresponsive(void)
+{
+    uint64_t now = 1000000;
+    assert(mqvpn_dgram_fq_unresponsive(NULL, 1, now) == 0);
+
+    mqvpn_dgram_fq_t *q = mqvpn_dgram_fq_new(PKT, 0, PKT);
+    for (int i = 0; i < 4; i++)
+        assert(loss_window(q, 1, 40, &now) == 0);
+    for (int i = 0; i < 3; i++)
+        loss_window(q, 1, 40, &now);
+    assert(mqvpn_dgram_fq_unresponsive(q, 1, now) == 1);
+    assert(mqvpn_dgram_fq_unresponsive(q, 2, now) == 0);
+
+    /* no loss any more: it is spread now, which is why */
+    for (int i = 0; i < 10; i++)
+        assert(loss_window(q, 1, 0, &now) == 1);
+    now += 2000001;
+    assert(mqvpn_dgram_fq_unresponsive(q, 1, now) == 0);
+
+    /* loss in every other window, and loss below 5% */
+    for (int i = 0; i < 20; i++)
+        assert(loss_window(q, 3, i & 1 ? 40 : 0, &now) == 0);
+    for (int i = 0; i < 20; i++)
+        assert(loss_window(q, 4, 5, &now) == 0);
+    mqvpn_dgram_fq_free(q);
+}
+
 /* A send that ends the tunnel frees the queue it is called from: nothing more
  * is sent, and nothing is read after the free (ASan checks). */
 typedef struct {
@@ -455,6 +565,8 @@ main(void)
     RUN(test_failed_send_drops);
     RUN(test_flow_returns);
     RUN(test_key_not_hint);
+    RUN(test_unresponsive);
+    RUN(test_flow_again);
     RUN(test_free_nonempty);
     RUN(test_reentrant_drain);
     RUN(test_free_during_drain);

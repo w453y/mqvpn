@@ -99,7 +99,7 @@ usage(const char *prog)
         "                            (uses --control-port, or [Control] Listen from "
         "--config)\n"
         "  --cc bbr2|bbr|cubic|none  Congestion control algorithm (default bbr2)\n"
-        "  --scheduler minrtt|wlb|wlb_udp_pin|failover|backup_fec\n"
+        "  --scheduler minrtt|wlb|wlb_udp_pin|flow|failover|backup_fec\n"
         "                            Multipath scheduler (default wlb)\n"
         "  --allow-client-scheduler  Let clients pick the download scheduler for their "
         "own\n"
@@ -765,8 +765,8 @@ resolve_names(const mqvpn_file_config_t *f, struct eff_settings *eff, char *err,
     int sched_lookup = mqvpn_sched_from_name(eff->scheduler_name);
     if (sched_lookup < 0) {
         snprintf(err, errlen,
-                 "--scheduler must be 'minrtt', 'wlb', 'wlb_udp_pin', 'failover', or "
-                 "'backup_fec'");
+                 "--scheduler must be 'minrtt', 'wlb', 'wlb_udp_pin', 'flow', "
+                 "'failover', or 'backup_fec'");
         return -1;
     }
     eff->scheduler = sched_lookup;

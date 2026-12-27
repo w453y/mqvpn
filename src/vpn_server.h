@@ -26,7 +26,7 @@ typedef struct mqvpn_server_cfg_s {
     const char *key_file;       /* TLS private key path */
     int log_level;              /* mqvpn_log_level_t */
     int allow_client_scheduler; /* 1=honour a client scheduler request (default 0) */
-    int scheduler;        /* mqvpn_scheduler_t; 0=minrtt, 1=wlb (default), 4=failover */
+    int scheduler;        /* mqvpn_scheduler_t; 0=minrtt, 1=wlb (default), 5=flow */
     const char *auth_key; /* PSK for client authentication (NULL = no auth) */
     const mqvpn_user_spec_t *users; /* n_users entries, owned by the caller */
     int n_users;

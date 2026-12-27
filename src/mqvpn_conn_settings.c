@@ -35,6 +35,7 @@ mqvpn_apply_scheduler(xqc_conn_settings_t *cs, mqvpn_scheduler_t sched)
     switch (sched) {
     case MQVPN_SCHED_WLB:
     case MQVPN_SCHED_WLB_UDP_PIN: cs->scheduler_callback = xqc_wlb_scheduler_cb; break;
+    case MQVPN_SCHED_FLOW: cs->scheduler_callback = xqc_flow_scheduler_cb; break;
     case MQVPN_SCHED_FAILOVER:
         /* xquic's backup scheduler: a STANDBY path is used only when no
          * AVAILABLE path is usable. STANDBY paths are not probed

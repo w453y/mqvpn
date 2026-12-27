@@ -198,6 +198,7 @@ typedef enum {
         2, /* FEC repair on standby path. Requires XQC_ENABLE_FEC build. */
     MQVPN_SCHED_WLB_UDP_PIN = 3, /* WLB + 5-tuple pin for UDP flows. */
     MQVPN_SCHED_FAILOVER = 4,    /* Backup paths idle until the others fail. */
+    MQVPN_SCHED_FLOW = 5,        /* Each inner flow on a home path. */
 } mqvpn_scheduler_t;
 
 typedef enum {

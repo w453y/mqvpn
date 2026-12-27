@@ -196,6 +196,10 @@ each inner TCP flow to one path, and spills over softly when a pinned path
 is cwnd-blocked. `Scheduler = wlb_udp_pin` also pins inner UDP flows (by a
 5-tuple hash), so the packets of one flow are not spread across paths.
 
+`Scheduler = flow` is a separate scheduler, not a change to WLB: it gives each
+inner flow a home path chosen by the path's measured capacity, for paths whose
+RTT or rate differ a lot. WLB stays the default.
+
 WLB's measured performance is in the benchmark results: see
 `docs/benchmarks_netns.md` and the benchmark pages on the website, which are
 regenerated as the implementation changes.

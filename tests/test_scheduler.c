@@ -64,6 +64,22 @@ test_wlb_udp_pin_dispatch(void)
 }
 
 static int
+test_flow_dispatch(void)
+{
+    xqc_conn_settings_t cs;
+    memset(&cs, 0, sizeof(cs));
+    mqvpn_apply_scheduler(&cs, MQVPN_SCHED_FLOW);
+    ASSERT_EQ(cs.scheduler_callback.xqc_scheduler_get_path,
+              xqc_flow_scheduler_cb.xqc_scheduler_get_path);
+    ASSERT_EQ(mqvpn_check_scheduler_preconditions(MQVPN_SCHED_FLOW, 1), false);
+    ASSERT_EQ(mqvpn_dgram_qos_level(MQVPN_SCHED_FLOW), XQC_DATA_QOS_HIGH);
+    ASSERT_EQ(mqvpn_sched_effective(MQVPN_SCHED_FLOW), MQVPN_SCHED_FLOW);
+    ASSERT_EQ(mqvpn_sched_negotiate(1, MQVPN_SCHED_WLB, 1, MQVPN_SCHED_FLOW, 0),
+              MQVPN_SCHED_NEG_APPLY);
+    return 0;
+}
+
+static int
 test_wlb_udp_pin_single_path_no_warn(void)
 {
     ASSERT_EQ(mqvpn_check_scheduler_preconditions(MQVPN_SCHED_WLB_UDP_PIN, 1), false);
@@ -183,6 +199,7 @@ test_sched_from_name_n_exact(void)
     ASSERT_EQ(mqvpn_sched_from_name_n("wlb", 3), MQVPN_SCHED_WLB);
     ASSERT_EQ(mqvpn_sched_from_name_n("wlb_udp_pin", 11), MQVPN_SCHED_WLB_UDP_PIN);
     ASSERT_EQ(mqvpn_sched_from_name_n("backup_fec", 10), MQVPN_SCHED_BACKUP_FEC);
+    ASSERT_EQ(mqvpn_sched_from_name_n("flow", 4), MQVPN_SCHED_FLOW);
     return 0;
 }
 
@@ -191,6 +208,7 @@ test_sched_from_name_n_rejects_trailing_space(void)
 {
     ASSERT_EQ(mqvpn_sched_from_name_n("minrtt ", 7), -1);
     ASSERT_EQ(mqvpn_sched_from_name_n("minrt", 5), -1);
+    ASSERT_EQ(mqvpn_sched_from_name_n("flows", 5), -1);
     ASSERT_EQ(mqvpn_sched_from_name_n("", 0), -1);
     ASSERT_EQ(mqvpn_sched_from_name_n(NULL, 0), -1);
     return 0;
@@ -261,6 +279,7 @@ main(void)
     failed += test_minrtt_dispatch();
     failed += test_wlb_dispatch();
     failed += test_wlb_udp_pin_dispatch();
+    failed += test_flow_dispatch();
     failed += test_wlb_udp_pin_single_path_no_warn();
     failed += test_dgram_qos_for_wlb_udp_pin();
 #if defined(XQC_ENABLE_FEC) && defined(XQC_ENABLE_XOR)

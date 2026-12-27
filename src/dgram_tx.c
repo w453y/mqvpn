@@ -140,7 +140,8 @@ tx_fq_send(void *ctx, uint32_t flow_hash, size_t stamp_off, uint8_t *frame, size
             else
                 mqvpn_rgate_unmove(frame, stamp_off);
         }
-        return MQVPN_DGRAM_FQ_AGAIN;
+        return tx->sched == MQVPN_SCHED_FLOW ? MQVPN_DGRAM_FQ_FLOW_AGAIN
+                                             : MQVPN_DGRAM_FQ_AGAIN;
     }
     if (xret < 0) {
         tx_log(tx, MQVPN_LOG_DEBUG, "queued datagram send failed: xret=%d", xret);
@@ -223,6 +224,25 @@ tx_send_redundant(mqvpn_dgram_tx_t *tx, const uint8_t *frame, size_t n, uint64_t
     return 0;
 }
 
+/* xquic's scheduling hint, and in *key the packet's flow in dgram_fq, which
+ * hashes every UDP flow apart whatever the scheduler. */
+static uint32_t
+tx_flow_hint(mqvpn_dgram_tx_t *tx, const uint8_t *pkt, size_t len, uint32_t *key,
+             uint64_t now)
+{
+    if (tx->sched != MQVPN_SCHED_FLOW) {
+        *key = flow_hash_pkt(pkt, (int)len, true);
+        return flow_hash_pkt(pkt, (int)len, tx->sched == MQVPN_SCHED_WLB_UDP_PIN);
+    }
+    *key = flow_hash_every_pkt(pkt, (int)len);
+    /* A UDP flow that does not react to loss does not mind reordering either:
+     * it is spread over all paths. TCP always reacts. */
+    if (flow_hash_pkt(pkt, (int)len, false) == MQVPN_FLOW_HASH_UNPINNED &&
+        mqvpn_dgram_fq_unresponsive(tx->dgram_fq, *key, now))
+        return MQVPN_FLOW_HASH_UNPINNED;
+    return *key;
+}
+
 int
 mqvpn_dgram_tx_send(mqvpn_dgram_tx_t *tx, const uint8_t *pkt, size_t len,
                     mqvpn_reorder_tx_peek_t *stamp, int redundant, uint64_t now)
@@ -287,20 +307,21 @@ mqvpn_dgram_tx_send(mqvpn_dgram_tx_t *tx, const uint8_t *pkt, size_t len,
 
     uint64_t dgram_id;
     const uint32_t gen = tx->gen;
-    uint32_t fh = flow_hash_pkt(pkt, (int)len, tx->sched == MQVPN_SCHED_WLB_UDP_PIN);
-    if (tx_fq_waiting(tx)) {
+    uint32_t key;
+    uint32_t fh = tx_flow_hint(tx, pkt, len, &key, now);
+    /* The flow scheduler has a backlog per path: only the flow's own packets
+     * are ahead of this one. */
+    const int per_flow = tx->sched == MQVPN_SCHED_FLOW;
+    if (per_flow ? mqvpn_dgram_fq_flow_waiting(tx->dgram_fq, key) : tx_fq_waiting(tx)) {
         xret = -XQC_EAGAIN; /* wait behind the packets already queued */
     } else {
         xret = tx_xqc_send(tx, frame_buf, frame_written, &dgram_id, fh, UINT64_MAX);
     }
     if (xret == -XQC_EAGAIN && tx->dgram_fq) {
         /* Queue it in its flow's FIFO instead of dropping it, so a flow
-         * sending more than the paths carry only loses its own packets. The
-         * key hashes every UDP flow apart, whatever the scheduler (fh leaves
-         * UDP unpinned outside wlb_udp_pin). Its reorder or dedup sequence
-         * number is taken when it leaves the queue (tx_fq_send), so one
-         * dropped from the queue leaves no gap. */
-        uint32_t key = flow_hash_pkt(pkt, (int)len, true);
+         * sending more than the paths carry only loses its own packets. Its
+         * reorder or dedup sequence number is taken when it leaves the queue
+         * (tx_fq_send), so one dropped from the queue leaves no gap. */
         size_t stamp_off = ext_len ? frame_written - len - ext_len : 0;
         mqvpn_dgram_fq_enqueue(tx->dgram_fq, now, key, fh, stamp_off, frame_buf,
                                frame_written);
@@ -313,7 +334,9 @@ mqvpn_dgram_tx_send(mqvpn_dgram_tx_t *tx, const uint8_t *pkt, size_t len,
                    dropped);
             tx->dgram_fq_dropped_logged = dropped;
         }
-        mqvpn_dgram_tx_drain(tx, now);
+        /* per flow, xquic has just refused this one, or did so before and
+         * tells when it can take more */
+        if (!per_flow) mqvpn_dgram_tx_drain(tx, now);
         return MQVPN_OK;
     }
     if (frame_buf != stack_buf) free(frame_buf);

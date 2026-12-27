@@ -312,7 +312,7 @@ mqvpn --mode client|server [options]
   --subnet6 CIDR         Client IPv6 pool (server)
   --cert PATH            TLS certificate (server)
   --key PATH             TLS private key (server)
-  --scheduler SCHED      Multipath scheduler: minrtt|wlb|wlb_udp_pin|failover|backup_fec
+  --scheduler SCHED      Multipath scheduler: minrtt|wlb|wlb_udp_pin|flow|failover|backup_fec
                          (default: wlb)
   --cc ALGO              Congestion control: bbr2|bbr|cubic|none (default: bbr2)
   --mtu N                TUN MTU (1280-9000, default: auto)

@@ -27,7 +27,7 @@ typedef struct mqvpn_client_cfg_s {
     int path_backup[MQVPN_MAX_PATH_IFACES];         /* 1 = backup path */
     int n_paths;                  /* number of path interfaces (0 = single-path) */
     int request_server_scheduler; /* 1=ask the server to use our scheduler (default 0) */
-    int scheduler;        /* mqvpn_scheduler_t; 0=minrtt, 1=wlb (default), 4=failover */
+    int scheduler;        /* mqvpn_scheduler_t; 0=minrtt, 1=wlb (default), 5=flow */
     const char *auth_key; /* PSK for server authentication (NULL = no auth) */
     const char *dns_servers[4]; /* DNS servers to configure (NULL = no DNS override) */
     int n_dns;                  /* number of DNS servers */

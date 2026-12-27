@@ -126,3 +126,18 @@ flow_hash_pkt(const uint8_t *pkt, int len, bool udp_pin)
 
     return 0; /* Unknown IP version */
 }
+
+uint32_t
+flow_hash_every_pkt(const uint8_t *pkt, int len)
+{
+    uint32_t h = flow_hash_pkt(pkt, len, true);
+    if (h != MQVPN_FLOW_HASH_UNPINNED) return h;
+
+    /* flow_hash_pkt() checked the version and the base header's length */
+    const bool v4 = (pkt[0] >> 4) == 4;
+    const int end = v4 ? 20 : 40;
+    h = FNV1A_OFFSET;
+    for (int i = v4 ? 12 : 8; i < end; i++)
+        h = flow_hash_update_byte(h, pkt[i]);
+    return flow_hash_finish(flow_hash_update_byte(h, v4 ? pkt[9] : pkt[6]));
+}

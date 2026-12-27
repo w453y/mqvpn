@@ -395,7 +395,7 @@ support was compiled in.
 | Field        | Type    | Description                                                    |
 |--------------|---------|----------------------------------------------------------------|
 | `version`    | string  | Version string from `mqvpn_version_string()`                   |
-| `scheduler`  | string  | Server default scheduler (`Scheduler`); per-client values are in `get_status`. One of `minrtt`, `wlb`, `wlb_udp_pin`, `backup_fec`, or `unknown` |
+| `scheduler`  | string  | Server default scheduler (`Scheduler`); per-client values are in `get_status`. One of `minrtt`, `wlb`, `wlb_udp_pin`, `flow`, `failover`, `backup_fec`, or `unknown` |
 | `fec_enabled`| integer | `1` if built with `XQC_ENABLE_FEC`; `0` otherwise             |
 
 ---

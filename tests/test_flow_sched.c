@@ -492,6 +492,50 @@ test_hash_tcp_pinned_udp_unpinned(void)
 }
 
 static void
+test_hash_every_pkt(void)
+{
+    TEST(flow_hash_every_pkt gives every packet a flow);
+
+    uint8_t a[60] = {0x45}, b[60];
+    a[9] = 1; /* ICMP */
+    a[12] = a[16] = 10;
+    a[19] = 2;
+    memcpy(b, a, sizeof(a));
+    uint32_t h = flow_hash_every_pkt(a, 28);
+    ASSERT_NEQ(h, 0);
+    ASSERT_NEQ(h, MQVPN_FLOW_HASH_UNPINNED);
+    b[1] = 0x10; /* TOS, TTL and payload do not count */
+    b[8] = 9;
+    b[24] = 7;
+    ASSERT_EQ(flow_hash_every_pkt(b, 28), h);
+    b[19] = 3; /* another destination */
+    ASSERT_NEQ(flow_hash_every_pkt(b, 28), h);
+    b[19] = 2;
+    b[9] = 50; /* another protocol: ESP */
+    ASSERT_NEQ(flow_hash_every_pkt(b, 28), h);
+
+    /* TCP and UDP: their flow_hash_pkt() hash with udp_pin */
+    int n = make_udp_pkt(a, "10.0.0.1", 1, "10.0.0.2", 2);
+    ASSERT_EQ(flow_hash_every_pkt(a, n), flow_hash_pkt(a, n, true));
+    n = make_tcp_pkt(a, "10.0.0.1", 1, "10.0.0.2", 2);
+    ASSERT_EQ(flow_hash_every_pkt(a, n), flow_hash_pkt(a, n, true));
+
+    /* IPv6 with an extension header, and malformed packets */
+    memset(a, 0, sizeof(a));
+    a[0] = 0x60;
+    a[39] = 1;
+    h = flow_hash_every_pkt(a, 60);
+    ASSERT_NEQ(h, 0);
+    ASSERT_NEQ(h, MQVPN_FLOW_HASH_UNPINNED);
+    a[39] = 2;
+    ASSERT_NEQ(flow_hash_every_pkt(a, 60), h);
+    ASSERT_EQ(flow_hash_every_pkt(a, 39), 0);
+    ASSERT_EQ(flow_hash_every_pkt(a, 0), 0);
+
+    PASS();
+}
+
+static void
 test_sched_mode_constants(void)
 {
     TEST(scheduler mode constants);
@@ -500,6 +544,7 @@ test_sched_mode_constants(void)
     ASSERT_EQ(MQVPN_SCHED_WLB, 1);
     ASSERT_EQ(MQVPN_SCHED_BACKUP_FEC, 2);
     ASSERT_EQ(MQVPN_SCHED_WLB_UDP_PIN, 3);
+    ASSERT_EQ(MQVPN_SCHED_FLOW, 5);
     ASSERT_NEQ(MQVPN_SCHED_MINRTT, MQVPN_SCHED_WLB);
 
     PASS();
@@ -909,6 +954,7 @@ main(void)
     test_hash_never_returns_sentinels();
     test_hash_tcp_pinned_udp_unpinned();
     test_sched_mode_constants();
+    test_hash_every_pkt();
 
     /* IPv6 edge cases */
     test_hash_ipv6_icmpv6_unpinned();

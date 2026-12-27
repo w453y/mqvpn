@@ -21,6 +21,7 @@
 #define MQVPN_SCHED_BACKUP_FEC  2
 #define MQVPN_SCHED_WLB_UDP_PIN 3
 #define MQVPN_SCHED_FAILOVER    4
+#define MQVPN_SCHED_FLOW        5
 
 #define MQVPN_FLOW_HASH_UNPINNED 0xFFFFFFFFU
 
@@ -37,5 +38,10 @@
  * IPv6 extension headers are intentionally out of scope for now; IPv6 pinning
  * only recognizes packets whose base header points directly at TCP or UDP. */
 uint32_t flow_hash_pkt(const uint8_t *pkt, int len, bool udp_pin);
+
+/* The flow scheduler's hash: as flow_hash_pkt() with udp_pin, and what that
+ * leaves unpinned (ICMP, ESP, GRE, ...) gets a hash of its addresses and
+ * protocol, so every packet belongs to a flow. 0 when malformed. */
+uint32_t flow_hash_every_pkt(const uint8_t *pkt, int len);
 
 #endif /* MQVPN_FLOW_SCHED_H */

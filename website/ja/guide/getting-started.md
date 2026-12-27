@@ -312,7 +312,7 @@ mqvpn --mode client|server [options]
   --subnet6 CIDR         クライアント IPv6 プール（サーバー）
   --cert PATH            TLS 証明書（サーバー）
   --key PATH             TLS 秘密鍵（サーバー）
-  --scheduler SCHED      マルチパススケジューラ: minrtt|wlb|wlb_udp_pin|failover|backup_fec
+  --scheduler SCHED      マルチパススケジューラ: minrtt|wlb|wlb_udp_pin|flow|failover|backup_fec
                          （デフォルト: wlb）
   --cc ALGO              輻輳制御アルゴリズム: bbr2|bbr|cubic|none（デフォルト: bbr2）
   --mtu N                TUN MTU（1280-9000、デフォルト: auto）

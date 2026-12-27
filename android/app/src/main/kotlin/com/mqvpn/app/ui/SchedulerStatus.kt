@@ -12,6 +12,7 @@ private fun Scheduler.label(): String = when (this) {
     Scheduler.WLB_UDP_PIN -> "wlb_udp_pin"
     Scheduler.BACKUP_FEC -> "backup_fec"
     Scheduler.FAILOVER -> "failover"
+    Scheduler.FLOW -> "flow"
 }
 
 /** Dashboard line for the server's effective scheduler; null when there is nothing to say. */
